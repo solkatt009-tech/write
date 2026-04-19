@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>织墨 (PlotWeaver) - Timeline Edition</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: '#2563eb',
+                        ink: '#0f172a',
+                        mist: '#e2e8f0',
+                        source: '#0f766e'
+                    },
+                    boxShadow: {
+                        panel: '0 18px 45px -24px rgba(15, 23, 42, 0.28)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+        body {
+            background:
+                radial-gradient(circle at top left, rgba(37, 99, 235, 0.08), transparent 28%),
+                radial-gradient(circle at bottom right, rgba(15, 118, 110, 0.10), transparent 32%),
+                #f8fafc;
+        }
+        .scene-checked { text-decoration: line-through; color: #94a3b8; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.84);
+            backdrop-filter: blur(14px);
+        }
+        .timeline-rule {
+            background: linear-gradient(to bottom, rgba(37, 99, 235, 0.28), rgba(15, 118, 110, 0.18));
+        }
+        .track-dots {
+            background-image: radial-gradient(circle, rgba(148, 163, 184, 0.45) 1px, transparent 1px);
+            background-size: 8px 8px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 h-screen overflow-hidden">
+    <div id="app" class="flex h-screen w-full">
+        <aside class="w-[22rem] glass-panel border-r border-white/70 shadow-panel flex flex-col h-full shrink-0 z-20">
+            <div class="h-16 flex items-center justify-between px-6 border-b border-slate-200/80 shrink-0">
+                <div>
+                    <span class="text-xl font-bold text-slate-900">
+                        <i class="fa-solid fa-pen-nib text-brand mr-2"></i>织墨
+                    </span>
+                    <span class="text-xs uppercase tracking-[0.18em] text-slate-400 ml-2">PlotWeaver</span>
+                </div>
+                <div class="px-2.5 py-1 rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 border border-blue-100">
+                    Timeline Edition
+                </div>
+            </div>
+
+            <div class="grid grid-cols-5 border-b border-slate-200/80 bg-slate-50/90 text-[11px] font-semibold shrink-0">
+                <button
+                    @click="setActiveTab('project')"
+                    :class="tabButtonClass('project', 'emerald')"
+                    class="py-3 text-center transition-colors"
+                >项目</button>
+                <button
+                    @click="setActiveTab('outline')"
+                    :class="tabButtonClass('outline', 'brand')"
+                    class="py-3 text-center transition-colors"
+                >大纲</button>
+                <button
+                    @click="setActiveTab('timeline')"
+                    :class="tabButtonClass('timeline', 'brand')"
+                    class="py-3 text-center transition-colors"
+                >时间线</button>
+                <button
+                    @click="setActiveTab('character')"
+                    :class="tabButtonClass('character', 'brand')"
+                    class="py-3 text-center transition-colors"
+                >角色</button>
+                <button
+                    @click="setActiveTab('inspiration')"
+                    :class="tabButtonClass('inspiration', 'brand')"
+                    class="py-3 text-center transition-colors"
+                >灵感</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 bg-slate-50/90">
+                <div v-if="activeTab === 'project'" class="space-y-4">
+                    <button @click="createNewProject" class="w-full py-3 bg-emerald-500 text-white rounded-2xl text-sm font-bold shadow-md hover:bg-emerald-600 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-folder-plus text-lg"></i> 创建新项目
+                    </button>
+
+                    <div class="mt-6">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase mb-3 tracking-[0.18em]">我的项目</h3>
+                        <div class="space-y-3">
+                            <div
+                                v-for="(proj, index) in projects"
+                                :key="proj.id"
+                                @click="switchProject(index)"
+                                :class="currentProjectIndex === index ? 'border-emerald-400 bg-emerald-50/90' : 'border-slate-200 bg-white hover:border-emerald-300'"
+                                class="p-4 rounded-2xl border cursor-pointer transition shadow-sm relative"
+                            >
+                                <div v-if="currentProjectIndex === index" class="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-bl-xl rounded-tr-xl font-bold">当前</div>
+                                <h4 class="font-bold text-sm text-slate-800 mb-2">{{ proj.name }}</h4>
+                                <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-500">
+                                    <div class="rounded-xl bg-slate-50 px-2 py-2">
+                                        <i class="fa-solid fa-file-lines mr-1 text-slate-400"></i>{{ proj.articles.length }} 章节
+                                    </div>
+                                    <div class="rounded-xl bg-slate-50 px-2 py-2">
+                                        <i class="fa-solid fa-users mr-1 text-slate-400"></i>{{ proj.characters.length }} 角色
+                                    </div>
+                                    <div class="rounded-xl bg-slate-50 px-2 py-2">
+                                        <i class="fa-solid fa-road mr-1 text-slate-400"></i>{{ proj.sourceTimeline.length }} 源节点
+                                    </div>
+                                    <div class="rounded-xl bg-slate-50 px-2 py-2">
+                                        <i class="fa-solid fa-sparkles mr-1 text-slate-400"></i>{{ proj.creatorTimeline.length }} 插入
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="activeTab === 'outline'" class="space-y-3">
+                    <div
+                        v-for="(article, index) in currentProject.articles"
+                        :key="article.id || index"
+                        @click="loadArticle(index)"
+                        :class="currentMainView === 'editor' && currentArticleIndex === index ? 'border-brand bg-blue-50' : 'border-slate-200 bg-white hover:border-brand/50'"
+                        class="p-4 rounded-2xl border cursor-pointer transition-colors shadow-sm relative"
+                    >
+                        <h4 class="font-bold text-sm text-slate-800 mb-1">{{ article.title || '无标题章节' }}</h4>
+                        <div class="flex justify-between items-center text-xs text-slate-500 gap-2">
+                            <span class="truncate pr-2">{{ article.content.substring(0, 18) || '暂无内容...' }}</span>
+                            <span class="bg-slate-100 px-2 py-0.5 rounded-full text-[10px] whitespace-nowrap">{{ completedScenesCount(article) }}/{{ article.scenes.length }} 场次</span>
+                        </div>
+                    </div>
+                    <button @click="createNewArticle" class="w-full py-2.5 border-2 border-dashed border-brand/40 bg-blue-50 text-brand rounded-2xl text-sm hover:bg-blue-100 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 新建章节
+                    </button>
+                </div>
+
+                <div v-if="activeTab === 'timeline'" class="space-y-4">
+                    <div class="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-bold">Timeline Health</p>
+                                <h3 class="text-lg font-bold text-slate-900 mt-1">{{ timelineReport.status }}</h3>
+                            </div>
+                            <div :class="timelineStatusClass(timelineReport.status)" class="px-3 py-1 rounded-full text-xs font-semibold border">
+                                {{ timelineReport.score }} / 100
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 mt-4">
+                            <div class="rounded-2xl bg-slate-50 px-3 py-3">
+                                <div class="text-[11px] text-slate-400 font-semibold">源轨覆盖</div>
+                                <div class="text-lg font-bold text-slate-800 mt-1">{{ timelineReport.coverage }}%</div>
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 px-3 py-3">
+                                <div class="text-[11px] text-slate-400 font-semibold">挂靠率</div>
+                                <div class="text-lg font-bold text-slate-800 mt-1">{{ timelineReport.anchoredRate }}%</div>
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 px-3 py-3">
+                                <div class="text-[11px] text-slate-400 font-semibold">未挂靠</div>
+                                <div class="text-lg font-bold text-slate-800 mt-1">{{ timelineReport.orphanCount }}</div>
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 px-3 py-3">
+                                <div class="text-[11px] text-slate-400 font-semibold">待兑现锚点</div>
+                                <div class="text-lg font-bold text-slate-800 mt-1">{{ timelineReport.pendingMarkers }}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 mt-4">
+                            <button @click="addSourceEvent()" class="py-2 rounded-2xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 transition">
+                                <i class="fa-solid fa-road mr-1"></i> 源事件
+                            </button>
+                            <button @click="addCreatorEvent()" class="py-2 rounded-2xl bg-brand text-white text-sm font-semibold hover:bg-blue-700 transition">
+                                <i class="fa-solid fa-sparkles mr-1"></i> 插入细节
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-bold text-slate-800"><i class="fa-solid fa-scale-balanced text-brand mr-2"></i>对照提醒</h3>
+                            <button @click="setActiveTab('character')" class="text-xs font-semibold text-brand hover:text-blue-700 transition">人物锚点</button>
+                        </div>
+                        <div v-if="timelineReport.warnings.length" class="space-y-2">
+                            <div
+                                v-for="warning in timelineReport.warnings.slice(0, 4)"
+                                :key="warning.id"
+                                :class="warningCardClass(warning.level)"
+                                class="rounded-2xl border px-3 py-2.5"
+                            >
+                                <div class="text-xs font-bold">{{ warning.title }}</div>
+                                <div class="text-[11px] mt-1 leading-relaxed">{{ warning.detail }}</div>
+                            </div>
+                        </div>
+                        <div v-else class="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-700">
+                            时间线目前结构稳定，源轨和插入轨已经建立清晰对应。
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="activeTab === 'character'" class="space-y-3">
+                    <div
+                        v-for="(char, index) in currentProject.characters"
+                        :key="char.id || index"
+                        @click="editCharacter(index)"
+                        :class="currentMainView === 'character' && currentCharIndex === index ? 'border-brand bg-blue-50' : 'border-slate-200 bg-white hover:border-brand/50'"
+                        class="p-4 border rounded-2xl shadow-sm cursor-pointer transition"
+                    >
+                        <div class="flex items-center gap-3">
+                            <img :src="char.avatar" class="w-11 h-11 rounded-full border border-slate-200 bg-white">
+                            <div class="flex-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="font-bold text-sm text-slate-800">{{ char.name || '未命名角色' }}</h4>
+                                    <span class="text-[10px] bg-slate-100 px-2 py-0.5 rounded-full text-slate-600">{{ deliveredMarkerCount(char) }}/{{ char.markers.length }} 锚点</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 mt-1">
+                                    <span class="text-[10px] bg-slate-200 px-1.5 py-0.5 rounded text-slate-600">{{ char.role || '未知身份' }}</span>
+                                    <span class="text-[10px] text-slate-500">{{ char.markers.length }} 个标签</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <button @click="createNewCharacter" class="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-2xl text-slate-500 text-sm hover:text-brand hover:border-brand hover:bg-blue-50 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-user-plus"></i> 添加新角色
+                    </button>
+                </div>
+
+                <div v-if="activeTab === 'inspiration'" class="space-y-4">
+                    <div class="bg-white p-4 border border-slate-200 rounded-3xl shadow-sm">
+                        <textarea v-model="newInspiration.content" class="w-full text-sm resize-none outline-none mb-3 text-slate-700 bg-transparent border-b border-slate-100 pb-3" rows="3" placeholder="快速捕获突发灵感..."></textarea>
+
+                        <div class="flex justify-between items-center mt-2 gap-2">
+                            <div class="flex gap-2">
+                                <select v-model="newInspiration.type" class="text-[11px] border border-slate-200 rounded-xl p-2 text-slate-600 outline-none bg-slate-50">
+                                    <option value="情节">情节 Plot</option>
+                                    <option value="设定">设定 Lore</option>
+                                    <option value="台词">台词 Dialog</option>
+                                </select>
+                                <select v-model="newInspiration.strength" class="text-[11px] border border-slate-200 rounded-xl p-2 text-slate-600 outline-none bg-slate-50">
+                                    <option value="1">★ 普通</option>
+                                    <option value="2">★★ 重要</option>
+                                    <option value="3">★★★ 核心</option>
+                                </select>
+                            </div>
+                            <button @click="saveInspiration" class="bg-brand text-white text-xs px-4 py-2 rounded-xl hover:bg-blue-700 transition font-medium">保存</button>
+                        </div>
+                    </div>
+
+                    <div
+                        v-for="(insp, index) in currentProject.inspirations"
+                        :key="insp.id || index"
+                        class="p-4 bg-amber-50 border border-amber-100 rounded-3xl shadow-sm relative group"
+                    >
+                        <div class="flex justify-between items-center mb-1.5">
+                            <span class="text-[10px] font-bold text-amber-700 bg-amber-200/50 px-2 py-1 rounded-full">{{ insp.type }}</span>
+                            <span class="text-xs text-amber-500" title="灵感强度">{{ '★'.repeat(insp.strength) }}</span>
+                        </div>
+                        <p class="text-sm text-slate-700 leading-relaxed">{{ insp.content }}</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex relative overflow-hidden">
+            <template v-if="currentMainView === 'editor'">
+                <div v-if="currentProject.articles.length === 0" class="flex-1 flex flex-col items-center justify-center text-slate-400">
+                    <i class="fa-solid fa-book-open text-6xl mb-4 text-slate-200"></i>
+                    <h2 class="text-xl font-bold text-slate-600 mb-2">项目 "{{ currentProject.name }}" 暂无章节</h2>
+                    <p class="text-sm mb-6">点击下方按钮或左侧「大纲」面板创建第一章。</p>
+                    <button @click="createNewArticle" class="bg-brand text-white px-6 py-3 rounded-2xl font-medium shadow-md hover:bg-blue-700 transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 新建章节
+                    </button>
+                </div>
+
+                <div v-else class="flex-1 flex flex-col h-full overflow-hidden relative">
+                    <div class="h-16 px-8 flex items-center justify-between border-b border-slate-200/80 bg-white/80 backdrop-blur shrink-0">
+                        <div class="text-sm text-slate-500 flex items-center gap-4">
+                            <span><i class="fa-solid fa-chart-bar mr-1 text-slate-400"></i>字数统计: {{ wordCount }}</span>
+                            <span class="hidden lg:inline-flex items-center gap-1 text-xs bg-slate-100 px-3 py-1 rounded-full">
+                                <i class="fa-solid fa-road text-teal-600"></i>{{ currentProject.sourceTimeline.length }} 个源节点
+                            </span>
+                            <span class="hidden lg:inline-flex items-center gap-1 text-xs bg-slate-100 px-3 py-1 rounded-full">
+                                <i class="fa-solid fa-sparkles text-brand"></i>{{ currentProject.creatorTimeline.length }} 个插入
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button @click="setActiveTab('timeline')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors text-sm flex items-center gap-2">
+                                <i class="fa-solid fa-timeline"></i> 双轨时间线
+                            </button>
+                            <button @click="showSceneTracker = !showSceneTracker" :class="showSceneTracker ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" class="px-3 py-1.5 rounded-xl text-sm transition-colors flex items-center gap-2">
+                                <i class="fa-solid fa-list-check"></i> {{ showSceneTracker ? '隐藏侧栏' : '显示侧栏' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto px-8 py-12 flex justify-center">
+                        <div class="w-full max-w-3xl pb-32">
+                            <input v-if="currentArticle" v-model="currentArticle.title" class="w-full text-4xl font-bold text-slate-900 mb-8 outline-none bg-transparent placeholder-slate-300" placeholder="输入章节标题...">
+                            <textarea v-if="currentArticle" v-model="currentArticle.content" class="w-full h-[650px] text-lg leading-loose text-slate-700 resize-none outline-none bg-transparent" placeholder="开始沉浸创作..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="showSceneTracker && currentProject.articles.length > 0" class="w-[23rem] bg-white/85 backdrop-blur border-l border-slate-200 flex flex-col h-full shadow-[-8px_0_30px_-18px_rgba(15,23,42,0.3)] shrink-0 z-10 transition-all">
+                    <div class="p-4 border-b border-slate-200 bg-white flex justify-between items-center shrink-0">
+                        <h3 class="font-bold text-slate-800"><i class="fa-solid fa-clapperboard text-brand mr-2"></i>本章追踪</h3>
+                        <button @click="setActiveTab('timeline')" class="text-xs font-semibold text-brand hover:text-blue-700">时间线</button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto p-4 space-y-6">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <h4 class="font-semibold text-slate-700">场次清单</h4>
+                                <span class="text-[11px] text-slate-500">{{ completedScenesCount(currentArticle || { scenes: [] }) }}/{{ currentArticle?.scenes.length || 0 }} 已写</span>
+                            </div>
+                            <div class="space-y-3">
+                                <div
+                                    v-for="(scene, index) in currentArticle?.scenes"
+                                    :key="scene.id || index"
+                                    :class="scene.isWritten ? 'bg-emerald-50 border-emerald-200 opacity-80' : 'bg-white border-slate-200 shadow-sm'"
+                                    class="p-3 rounded-2xl border group relative"
+                                >
+                                    <div class="flex items-start gap-2">
+                                        <input type="checkbox" v-model="scene.isWritten" class="mt-1.5 w-4 h-4 text-brand rounded border-slate-300 cursor-pointer">
+                                        <div class="flex-1">
+                                            <input v-model="scene.title" :class="{ 'scene-checked': scene.isWritten }" class="w-full font-bold text-sm text-slate-800 bg-transparent outline-none mb-1" placeholder="场次标题...">
+                                            <textarea v-model="scene.desc" :class="{ 'scene-checked': scene.isWritten }" class="w-full text-xs text-slate-500 bg-transparent outline-none resize-none" rows="2" placeholder="发生什么事？细节是什么？"></textarea>
+                                        </div>
+                                        <button @click="deleteScene(index)" class="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><i class="fa-solid fa-trash text-xs"></i></button>
+                                    </div>
+                                </div>
+
+                                <button @click="addScene" class="w-full py-2 border border-dashed border-slate-300 rounded-2xl bg-slate-50 text-slate-500 text-xs hover:text-brand hover:border-brand hover:bg-blue-50 transition flex items-center justify-center gap-1">
+                                    <i class="fa-solid fa-plus"></i> 添加新场次追踪
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="border-t border-slate-200 pt-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h4 class="font-semibold text-slate-700">右侧影子提醒</h4>
+                                <span class="text-[11px] text-slate-500">{{ editorCueReminders.length }} 条</span>
+                            </div>
+                            <div v-if="editorCueReminders.length" class="space-y-3">
+                                <div
+                                    v-for="reminder in editorCueReminders"
+                                    :key="reminder.id"
+                                    :class="creatorCardClass(reminder.type)"
+                                    class="rounded-2xl border p-3"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="font-semibold text-sm">{{ reminder.title }}</div>
+                                        <span :class="creatorBadgeClass(reminder.type)" class="px-2 py-0.5 rounded-full text-[10px] font-bold">{{ reminder.type }}</span>
+                                    </div>
+                                    <div class="text-xs text-slate-600 mt-2 leading-relaxed">{{ reminder.detail }}</div>
+                                    <div v-if="reminder.shadowNote" class="mt-2 text-[11px] text-slate-500 bg-white/70 rounded-xl px-2.5 py-2 border border-white/80">
+                                        {{ reminder.shadowNote }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else class="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-700">
+                                当前没有悬空的人物动作或口癖提醒。
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <template v-if="currentMainView === 'character'">
+                <div v-if="!currentCharacter" class="flex-1 flex flex-col items-center justify-center text-slate-400 bg-white">
+                    <i class="fa-solid fa-user-pen text-6xl mb-4 text-slate-200"></i>
+                    <h2 class="text-xl font-bold text-slate-600 mb-2">还没有角色档案</h2>
+                    <p class="text-sm mb-6">先创建角色，再给他添加口癖、动作习惯和反差提醒。</p>
+                    <button @click="createNewCharacter" class="bg-brand text-white px-6 py-3 rounded-2xl font-medium shadow-md hover:bg-blue-700 transition flex items-center gap-2">
+                        <i class="fa-solid fa-user-plus"></i> 添加角色
+                    </button>
+                </div>
+
+                <div v-else class="flex-1 flex flex-col h-full bg-white overflow-y-auto">
+                    <div class="h-16 px-8 flex items-center justify-between border-b border-slate-200 shrink-0 sticky top-0 bg-white/90 backdrop-blur z-10">
+                        <button @click="setActiveTab('outline')" class="text-slate-500 hover:text-brand text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left"></i> 返回写作区域
+                        </button>
+                        <div class="text-xs text-slate-500">
+                            已兑现锚点 {{ deliveredMarkerCount(currentCharacter) }} / {{ currentCharacter.markers.length }}
+                        </div>
+                    </div>
+
+                    <div class="p-10 xl:p-12 max-w-5xl mx-auto w-full">
+                        <div class="flex flex-col lg:flex-row lg:items-end gap-6 mb-10">
+                            <img :src="currentCharacter.avatar" class="w-24 h-24 rounded-full border-4 border-slate-100 shadow-md bg-white">
+                            <div class="flex-1">
+                                <input v-model="currentCharacter.name" class="text-4xl font-bold text-slate-900 outline-none bg-transparent w-full mb-2 placeholder-slate-300" placeholder="角色姓名">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-medium text-slate-500 py-1">身份/定位:</span>
+                                    <input v-model="currentCharacter.role" class="text-sm bg-slate-100 px-3 py-1.5 rounded-xl outline-none w-52 text-slate-700" placeholder="例如：主角/反派">
+                                    <span class="text-xs text-slate-400">把“关键动作、口癖、反差点”拆成下面的锚点，时间线右轨就能提示你有没有写出来。</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 mb-8">
+                            <div class="bg-blue-50/70 p-5 rounded-3xl border border-blue-100">
+                                <h3 class="font-bold text-blue-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-fire text-blue-500"></i> 核心欲望</h3>
+                                <textarea v-model="currentCharacter.desire" class="w-full bg-transparent outline-none text-sm text-slate-700 resize-none h-24" placeholder="这个角色最想得到什么？"></textarea>
+                            </div>
+                            <div class="bg-rose-50/70 p-5 rounded-3xl border border-rose-100">
+                                <h3 class="font-bold text-rose-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-heart-crack text-rose-500"></i> 性格弱点</h3>
+                                <textarea v-model="currentCharacter.weakness" class="w-full bg-transparent outline-none text-sm text-slate-700 resize-none h-24" placeholder="什么会导致这个角色失败？"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 mb-8">
+                            <div class="bg-emerald-50/70 p-5 rounded-3xl border border-emerald-100">
+                                <h3 class="font-bold text-emerald-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-bolt text-emerald-500"></i> 技能与能力</h3>
+                                <textarea v-model="currentCharacter.skills" class="w-full bg-transparent outline-none text-sm text-slate-700 resize-none h-24" placeholder="角色精通什么？"></textarea>
+                            </div>
+                            <div class="bg-amber-50/70 p-5 rounded-3xl border border-amber-100">
+                                <h3 class="font-bold text-amber-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-trophy text-amber-500"></i> 高光成就</h3>
+                                <textarea v-model="currentCharacter.achievements" class="w-full bg-transparent outline-none text-sm text-slate-700 resize-none h-24" placeholder="记录高光时刻..."></textarea>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 p-5 rounded-3xl border border-slate-200 mb-8">
+                            <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-masks-theater text-slate-500"></i> 性格特征与外貌</h3>
+                            <textarea v-model="currentCharacter.traits" class="w-full bg-transparent outline-none text-sm text-slate-700 resize-none h-24" placeholder="外貌描写、习惯性动作、口癖等..."></textarea>
+                        </div>
+
+                        <div class="bg-slate-50 p-5 rounded-3xl border border-slate-200 mb-10">
+                            <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-book-open text-slate-500"></i> 过往经历</h3>
+                            <textarea v-model="currentCharacter.experiences" class="w-full bg-transparent outline-none text-sm leading-relaxed text-slate-700 resize-none h-44" placeholder="详细记录角色的背景故事、创伤或高光时刻..."></textarea>
+                        </div>
+
+                        <div class="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-50 to-white p-6 shadow-sm">
+                            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+                                <div>
+                                    <p class="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-bold">Character Anchors</p>
+                                    <h3 class="text-2xl font-bold text-slate-900 mt-1">角色一致性锚点</h3>
+                                    <p class="text-sm text-slate-500 mt-2">把关键台词、动作习惯、情绪反应和反差提醒拆成可勾选的标签，右轨时间线会据此提醒你有没有真正写进去。</p>
+                                </div>
+                                <div class="rounded-2xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-600">
+                                    {{ deliveredMarkerCount(currentCharacter) }} / {{ currentCharacter.markers.length }} 已兑现
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-[180px_1fr_1fr_auto] gap-3 mb-3">
+                                <select v-model="newMarker.category" class="w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none">
+                                    <option value="关键台词">关键台词</option>
+                                    <option value="动作习惯">动作习惯</option>
+                                    <option value="情绪反应">情绪反应</option>
+                                    <option value="说话方式">说话方式</option>
+                                    <option value="反差提醒">反差提醒</option>
+                                </select>
+                                <input v-model="newMarker.label" class="w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none" placeholder="标签名，例如：左手摩挲硬币">
+                                <input v-model="newMarker.trigger" class="w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none" placeholder="触发条件，例如：紧张或被逼问时">
+                                <button @click="addCharacterMarker" class="rounded-2xl bg-brand px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> 添加
+                                </button>
+                            </div>
+                            <textarea v-model="newMarker.shadow" class="w-full rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none resize-none h-24 mb-5" placeholder="影子提醒：当作者在正文里写到某种情绪或节奏时，右侧要提醒自己补出什么动作、台词或反差？"></textarea>
+
+                            <div v-if="currentCharacter.markers.length" class="space-y-4">
+                                <div
+                                    v-for="(marker, index) in currentCharacter.markers"
+                                    :key="marker.id"
+                                    class="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm"
+                                >
+                                    <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span :class="markerBadgeClass(marker.category)" class="px-2.5 py-1 rounded-full text-[11px] font-bold border">{{ marker.category }}</span>
+                                            <label class="inline-flex items-center gap-2 text-sm text-slate-600">
+                                                <input v-model="marker.delivered" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-brand">
+                                                已在正文兑现
+                                            </label>
+                                        </div>
+                                        <button @click="deleteCharacterMarker(index)" class="text-slate-400 hover:text-red-500 text-sm transition">
+                                            <i class="fa-solid fa-trash mr-1"></i> 删除
+                                        </button>
+                                    </div>
+                                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 mt-4">
+                                        <input v-model="marker.label" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none" placeholder="标签名">
+                                        <input v-model="marker.trigger" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none" placeholder="触发条件">
+                                    </div>
+                                    <textarea v-model="marker.shadow" class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none resize-none h-24 mt-3" placeholder="影子提醒"></textarea>
+                                </div>
+                            </div>
+                            <div v-else class="rounded-3xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+                                先给这个角色拆几个锚点，例如“紧张时摸左手”“激动时句尾忽然变短”“兴奋时反而更冷静”。
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <template v-if="currentMainView === 'timeline'">
+                <div class="flex-1 overflow-y-auto">
+                    <div class="sticky top-0 z-20 border-b border-slate-200 bg-white/80 backdrop-blur">
+                        <div class="px-8 py-5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+                            <div>
+                                <p class="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-bold">Dual Track Timeline</p>
+                                <h1 class="text-2xl font-bold text-slate-900 mt-1">源轨 vs 创作轨</h1>
+                                <p class="text-sm text-slate-500 mt-2">左边记录原始大事件，右边挂接作者新增细节、伏笔、反差和回响。系统会自动对照结构完整性与人物锚点兑现情况。</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-3 py-1.5 rounded-full bg-teal-50 text-teal-700 text-xs font-bold border border-teal-100">
+                                    <i class="fa-solid fa-road mr-1"></i>{{ currentProject.sourceTimeline.length }} 个源节点
+                                </span>
+                                <span class="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
+                                    <i class="fa-solid fa-sparkles mr-1"></i>{{ currentProject.creatorTimeline.length }} 个插入
+                                </span>
+                                <span :class="timelineStatusClass(timelineReport.status)" class="px-3 py-1.5 rounded-full text-xs font-bold border">
+                                    {{ timelineReport.status }} · {{ timelineReport.score }}
+                                </span>
+                                <button @click="addSourceEvent()" class="px-4 py-2 rounded-2xl bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> 源事件
+                                </button>
+                                <button @click="addCreatorEvent()" class="px-4 py-2 rounded-2xl bg-brand text-white text-sm font-semibold hover:bg-blue-700 transition">
+                                    <i class="fa-solid fa-plus mr-1"></i> 插入细节
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-8 max-w-[1600px] mx-auto space-y-8">
+                        <div class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1.8fr)_380px] gap-6">
+                            <div class="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p class="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-bold">Insertion Legend</p>
+                                        <h3 class="text-xl font-bold text-slate-900 mt-1">插入格式与颜色</h3>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <span :class="creatorBadgeClass('补写')" class="px-3 py-1 rounded-full text-xs font-bold">补写</span>
+                                        <span :class="creatorBadgeClass('伏笔')" class="px-3 py-1 rounded-full text-xs font-bold">伏笔</span>
+                                        <span :class="creatorBadgeClass('反差')" class="px-3 py-1 rounded-full text-xs font-bold">反差</span>
+                                        <span :class="creatorBadgeClass('回响')" class="px-3 py-1 rounded-full text-xs font-bold">回响</span>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 mt-5">
+                                    <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-700">`补写` 用于追加动作、补镜头、补心境。</div>
+                                    <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-700">`伏笔` 用于提前埋一个小动作、台词或信息阴影。</div>
+                                    <div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">`反差` 用于在情绪高点时提醒作者写出“与表层相反”的细节。</div>
+                                    <div class="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-4 text-sm text-sky-700">`回响` 用于后文呼应前面的口癖、习惯或动作。</div>
+                                </div>
+                            </div>
+
+                            <div class="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div>
+                                        <p class="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-bold">Compare Result</p>
+                                        <h3 class="text-xl font-bold text-slate-900 mt-1">源轨对照</h3>
+                                    </div>
+                                    <div :class="timelineStatusClass(timelineReport.status)" class="px-3 py-1.5 rounded-full text-xs font-bold border">
+                                        {{ timelineReport.status }}
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3 mt-5">
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-4">
+                                        <div class="text-[11px] text-slate-400 font-semibold">源轨覆盖</div>
+                                        <div class="text-2xl font-bold text-slate-800 mt-1">{{ timelineReport.coverage }}%</div>
+                                    </div>
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-4">
+                                        <div class="text-[11px] text-slate-400 font-semibold">挂靠率</div>
+                                        <div class="text-2xl font-bold text-slate-800 mt-1">{{ timelineReport.anchoredRate }}%</div>
+                                    </div>
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-4">
+                                        <div class="text-[11px] text-slate-400 font-semibold">待兑现锚点</div>
+                                        <div class="text-2xl font-bold text-slate-800 mt-1">{{ timelineReport.pendingMarkers }}</div>
+                                    </div>
+                                    <div class="rounded-2xl bg-slate-50 px-4 py-4">
+                                        <div class="text-[11px] text-slate-400 font-semibold">反差缺影子</div>
+                                        <div class="text-2xl font-bold text-slate-800 mt-1">{{ timelineReport.missingShadow }}</div>
+                                    </div>
+                                </div>
+                                <div class="mt-5 space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                                    <div
+                                        v-for="warning in timelineReport.warnings"
+                                        :key="warning.id"
+                                        :class="warningCardClass(warning.level)"
+                                        class="rounded-2xl border px-3 py-3"
+                                    >
+                                        <div class="text-sm font-bold">{{ warning.title }}</div>
+                                        <div class="text-xs mt-1 leading-relaxed">{{ warning.detail }}</div>
+                                    </div>
+                                    <div
+                                        v-for="positive in timelineReport.positives"
+                                        :key="positive.id"
+                                        class="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-700"
+                                    >
+                                        {{ positive.text }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="sortedSourceTimeline.length === 0" class="rounded-[2rem] border border-dashed border-slate-300 bg-white px-8 py-16 text-center shadow-sm">
+                            <div class="max-w-2xl mx-auto">
+                                <i class="fa-solid fa-timeline text-5xl text-slate-200"></i>
+                                <h2 class="text-2xl font-bold text-slate-700 mt-5">先建立源轨，再给它织入细节</h2>
+                                <p class="text-slate-500 mt-3 leading-relaxed">左轨记录原始剧情的大节点，右轨再挂接人物动作、关键台词、习惯性反应和反差阴影。这样在真正动笔时，右侧就能提示你有没有把这些细节写出来。</p>
+                                <button @click="addSourceEvent()" class="mt-6 px-6 py-3 rounded-2xl bg-teal-600 text-white font-semibold hover:bg-teal-700 transition">
+                                    <i class="fa-solid fa-road mr-1"></i> 添加第一个源事件
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-else class="space-y-6">
+                            <div
+                                v-for="source in sortedSourceTimeline"
+                                :key="source.id"
+                                class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_88px_minmax(0,1.15fr)] gap-5 items-start"
+                            >
+                                <div class="rounded-[2rem] border border-teal-200 bg-white p-5 shadow-sm">
+                                    <div class="flex items-center justify-between gap-3 mb-4">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-12 h-12 rounded-2xl bg-teal-600 text-white font-bold flex items-center justify-center text-lg shadow-sm">{{ source.order }}</div>
+                                            <div>
+                                                <div class="text-[11px] uppercase tracking-[0.18em] text-teal-600 font-bold">Source Track</div>
+                                                <div class="text-sm text-slate-500">{{ creatorEventsForSource(source.id).length }} 个插入挂靠到此节点</div>
+                                            </div>
+                                        </div>
+                                        <button @click="deleteSourceEvent(source.id)" class="text-slate-400 hover:text-red-500 text-sm transition">
+                                            <i class="fa-solid fa-trash mr-1"></i> 删除
+                                        </button>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-[100px_1fr] gap-3">
+                                        <div>
+                                            <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.12em]">顺序</label>
+                                            <input v-model.number="source.order" type="number" min="1" class="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.12em]">阶段 / 时间</label>
+                                            <input v-model="source.phase" class="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none" placeholder="例如：序章夜 / 审讯前 / 雨夜之后">
+                                        </div>
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.12em]">源事件标题</label>
+                                        <input v-model="source.title" class="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none" placeholder="左轨大事件标题">
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.12em]">事件摘要</label>
+                                        <textarea v-model="source.summary" class="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none resize-none h-28" placeholder="这段源剧情到底发生了什么？"></textarea>
+                                    </div>
+                                    <div class="mt-3">
+                                        <label class="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.12em]">焦点 / 约束</label>
+                                        <input v-model="source.focus" class="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none" placeholder="例如：保持压抑氛围 / 不能过早泄露真相">
+                                    </div>
+                                </div>
+
+                                <div class="hidden xl:flex flex-col items-center h-full pt-4">
+                                    <div class="w-14 h-14 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-brand">
+                                        <i class="fa-solid fa-arrows-left-right-to-line"></i>
+                                    </div>
+                                    <div class="w-px flex-1 timeline-rule mt-3 rounded-full"></div>
+                                </div>
+
+                                <div class="space-y-4">
+                                    <div v-if="creatorEventsForSource(source.id).length === 0" class="rounded-[2rem] border border-dashed border-slate-300 bg-white/70 track-dots px-5 py-10 text-center text-sm text-slate-500">
+                                        这个源事件还没有创作补层。你可以在右轨加一个伏笔、动作提醒或反差提示。
+                                    </div>
+
+                                    <div
+                                        v-for="item in creatorEventsForSource(source.id)"
+                                        :key="item.id"
+                                        :class="creatorCardClass(item.type)"
+                                        class="rounded-[2rem] border p-5 shadow-sm"
+                                    >
+                                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span :class="creatorBadgeClass(item.type)" class="px-2.5 py-1 rounded-full text-[11px] font-bold">{{ item.type }}</span>
+                                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/80 text-slate-600 border border-white/90">{{ item.position }}</span>
+                                                <label class="inline-flex items-center gap-2 text-xs text-slate-600 bg-white/70 px-2.5 py-1.5 rounded-full border border-white/80">
+                                                    <input v-model="item.written" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-brand">
+                                                    已落笔
+                                                </label>
+                                            </div>
+                                            <button @click="deleteCreatorEvent(item.id)" class="text-slate-400 hover:text-red-500 text-sm transition">
+                                                <i class="fa-solid fa-trash mr-1"></i> 删除
+                                            </button>
+                                        </div>
+
+                                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                            <div>
+                                                <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">插入类型</label>
+                                                <select v-model="item.type" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                                    <option value="补写">补写</option>
+                                                    <option value="伏笔">伏笔</option>
+                                                    <option value="反差">反差</option>
+                                                    <option value="回响">回响</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">相对位置</label>
+                                                <select v-model="item.position" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                                    <option value="前置">前置</option>
+                                                    <option value="并行">并行</option>
+                                                    <option value="后续">后续</option>
+                                                    <option value="反衬">反衬</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">同节点排序</label>
+                                                <input v-model.number="item.sequence" type="number" min="1" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3">
+                                            <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">插入标题</label>
+                                            <input v-model="item.title" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none" placeholder="右轨细节标题">
+                                        </div>
+
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+                                            <div>
+                                                <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">挂靠源事件</label>
+                                                <select v-model="item.sourceId" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                                    <option value="">未挂靠</option>
+                                                    <option v-for="option in sortedSourceTimeline" :key="option.id" :value="option.id">
+                                                        {{ option.order }}. {{ option.title || '未命名源事件' }}
+                                                    </option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">主关联角色</label>
+                                                <select v-model="item.characterId" @change="handleCreatorCharacterChange(item)" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                                    <option value="">暂不绑定角色</option>
+                                                    <option v-for="char in currentProject.characters" :key="char.id" :value="char.id">
+                                                        {{ char.name || '未命名角色' }}
+                                                    </option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-3">
+                                            <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">新增细节内容</label>
+                                            <textarea v-model="item.summary" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none resize-none h-28" placeholder="你想在这个源事件旁边补入什么动作、台词、情绪或信息？"></textarea>
+                                        </div>
+
+                                        <div class="mt-3">
+                                            <label class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">影子提醒</label>
+                                            <textarea v-model="item.shadowNote" class="mt-1 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none resize-none h-24" placeholder="例如：如果正文写了他的兴奋，就别忘了把‘左手摩挲硬币’或‘句尾忽然收短’写出来。"></textarea>
+                                        </div>
+
+                                        <div v-if="item.characterId" class="mt-4 rounded-3xl bg-white/70 border border-white/90 p-4">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <div class="text-sm font-bold text-slate-800">绑定角色锚点</div>
+                                                    <div class="text-[11px] text-slate-500 mt-1">选择这个细节要兑现的口癖、动作或情绪反应。</div>
+                                                </div>
+                                                <div class="text-[11px] text-slate-500">
+                                                    {{ selectedMarkersForCreator(item).length }} / {{ markersForCharacter(item.characterId).length }} 已绑定
+                                                </div>
+                                            </div>
+
+                                            <div v-if="markersForCharacter(item.characterId).length" class="flex flex-wrap gap-2 mt-3">
+                                                <button
+                                                    v-for="marker in markersForCharacter(item.characterId)"
+                                                    :key="marker.id"
+                                                    @click="toggleMarkerRef(item, marker.id)"
+                                                    :class="item.markerRefs.includes(marker.id) ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'"
+                                                    class="px-3 py-2 rounded-full text-xs font-semibold border transition"
+                                                >
+                                                    {{ marker.label || '未命名锚点' }}
+                                                </button>
+                                            </div>
+                                            <div v-else class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-sm text-slate-500 mt-3">
+                                                这个角色还没有可绑定的锚点。去角色页先建立几个关键动作或口癖。
+                                            </div>
+
+                                            <div v-if="selectedMarkersForCreator(item).length" class="space-y-2 mt-4">
+                                                <div
+                                                    v-for="marker in selectedMarkersForCreator(item)"
+                                                    :key="marker.id"
+                                                    class="rounded-2xl border border-slate-200 bg-white px-3 py-3"
+                                                >
+                                                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+                                                        <div>
+                                                            <div class="flex flex-wrap items-center gap-2">
+                                                                <span :class="markerBadgeClass(marker.category)" class="px-2 py-0.5 rounded-full text-[10px] font-bold border">{{ marker.category }}</span>
+                                                                <span class="text-sm font-semibold text-slate-800">{{ marker.label || '未命名锚点' }}</span>
+                                                            </div>
+                                                            <div class="text-[11px] text-slate-500 mt-1">{{ marker.trigger || '未写触发条件' }}</div>
+                                                        </div>
+                                                        <label class="inline-flex items-center gap-2 text-sm text-slate-600">
+                                                            <input v-model="marker.delivered" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-brand">
+                                                            已在正文兑现
+                                                        </label>
+                                                    </div>
+                                                    <div v-if="marker.shadow" class="mt-2 text-[11px] text-slate-500 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                                                        {{ marker.shadow }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <button @click="addCreatorEvent(source.id)" class="w-full py-3 border border-dashed border-slate-300 rounded-[1.5rem] bg-white text-slate-600 text-sm hover:text-brand hover:border-brand hover:bg-blue-50 transition flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-plus"></i> 为这个源节点添加右轨细节
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="orphanCreatorEvents.length" class="rounded-[2rem] border border-rose-200 bg-rose-50 p-6 shadow-sm">
+                            <div class="flex items-center justify-between gap-3 mb-4">
+                                <div>
+                                    <p class="text-[11px] uppercase tracking-[0.18em] text-rose-500 font-bold">Needs Fixing</p>
+                                    <h3 class="text-xl font-bold text-rose-900 mt-1">未挂靠或失联的右轨细节</h3>
+                                </div>
+                                <span class="px-3 py-1.5 rounded-full bg-white text-rose-700 text-xs font-bold border border-rose-200">{{ orphanCreatorEvents.length }} 条</span>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div
+                                    v-for="item in orphanCreatorEvents"
+                                    :key="item.id"
+                                    :class="creatorCardClass(item.type)"
+                                    class="rounded-[2rem] border p-5 shadow-sm"
+                                >
+                                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span :class="creatorBadgeClass(item.type)" class="px-2.5 py-1 rounded-full text-[11px] font-bold">{{ item.type }}</span>
+                                            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/80 text-rose-700 border border-white/90">未挂靠</span>
+                                        </div>
+                                        <button @click="deleteCreatorEvent(item.id)" class="text-slate-400 hover:text-red-500 text-sm transition">
+                                            <i class="fa-solid fa-trash mr-1"></i> 删除
+                                        </button>
+                                    </div>
+                                    <input v-model="item.title" class="w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none" placeholder="插入标题">
+                                    <textarea v-model="item.summary" class="mt-3 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none resize-none h-24" placeholder="插入说明"></textarea>
+                                    <select v-model="item.sourceId" class="mt-3 w-full rounded-2xl border border-white/80 bg-white/80 px-3 py-3 text-sm outline-none">
+                                        <option value="">请选择要挂靠的源事件</option>
+                                        <option v-for="option in sortedSourceTimeline" :key="option.id" :value="option.id">
+                                            {{ option.order }}. {{ option.title || '未命名源事件' }}
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </main>
+    </div>
+
+    <script>
+        const { createApp, ref, reactive, computed, watch } = Vue;
+
+        createApp({
+            setup() {
+                const STORAGE_KEY = 'plotweaver-timeline-edition-v1';
+
+                const generateId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                const avatarSeed = () => Math.random().toString(36).slice(2, 9);
+                const positiveNumber = (value, fallback) => {
+                    const parsed = Number(value);
+                    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+                };
+
+                const createScene = (overrides = {}) => ({
+                    id: generateId('scene'),
+                    title: '',
+                    desc: '',
+                    isWritten: false,
+                    ...overrides
+                });
+
+                const createArticle = (overrides = {}) => ({
+                    id: generateId('article'),
+                    title: '',
+                    content: '',
+                    scenes: [],
+                    ...overrides
+                });
+
+                const createMarker = (overrides = {}) => ({
+                    id: generateId('marker'),
+                    category: '动作习惯',
+                    label: '',
+                    trigger: '',
+                    shadow: '',
+                    delivered: false,
+                    ...overrides
+                });
+
+                const createCharacter = (overrides = {}) => ({
+                    id: generateId('char'),
+                    name: '',
+                    role: '',
+                    avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${avatarSeed()}`,
+                    desire: '',
+                    weakness: '',
+                    skills: '',
+                    achievements: '',
+                    traits: '',
+                    experiences: '',
+                    markers: [],
+                    ...overrides
+                });
+
+                const createSourceEvent = (order, overrides = {}) => ({
+                    id: generateId('source'),
+                    order,
+                    phase: '',
+                    title: '',
+                    summary: '',
+                    focus: '',
+                    ...overrides
+                });
+
+                const createCreatorEvent = (sourceId = '', sequence = 1, overrides = {}) => ({
+                    id: generateId('creator'),
+                    sourceId,
+                    type: '补写',
+                    position: '并行',
+                    sequence,
+                    title: '',
+                    summary: '',
+                    shadowNote: '',
+                    characterId: '',
+                    markerRefs: [],
+                    written: false,
+                    ...overrides
+                });
+
+                const seedDefaultProject = () => {
+                    const alexId = 'char-alex';
+                    const markerCoin = 'marker-alex-coin';
+                    const markerSpeech = 'marker-alex-speech';
+                    const markerContrast = 'marker-alex-contrast';
+
+                    return {
+                        id: 1,
+                        name: '默认项目 (Default)',
+                        articles: [
+                            createArticle({
+                                id: 'article-1',
+                                title: '第1章：灰烬中的信',
+                                content: '夜色如浓墨般化不开。\n\n亚历克斯站在小巷深处，捏紧了口袋里那枚中空的硬币。不远处传来了靴子踩在积水上的声音——很沉，一听就是装配了军用级机械义肢的家伙。\n\n“你果然还是来了。”',
+                                scenes: [
+                                    createScene({ id: 'scene-1', title: '暗巷等待', desc: '主角在小巷里等待接头人，描写环境氛围。', isWritten: true }),
+                                    createScene({ id: 'scene-2', title: '神秘人出现', desc: '出现的人是带有义肢的赏金猎人。发生口角。', isWritten: false }),
+                                    createScene({ id: 'scene-3', title: '逃脱', desc: '利用下水道的机关逃离。', isWritten: false })
+                                ]
+                            })
+                        ],
+                        characters: [
+                            createCharacter({
+                                id: alexId,
+                                name: '亚历克斯 (Alex)',
+                                role: '主角',
+                                avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alex',
+                                desire: '寻找在星际战争中失踪的妹妹。',
+                                weakness: '极度缺乏安全感，无法轻信他人，容易推开想帮他的人。',
+                                skills: '顶级机械维修技术，精通黑市枪械组装与格斗。',
+                                achievements: '曾在十三岁时单枪匹马毁掉一个地下帮派，成为赏金猎人圈子的传说。',
+                                traits: '冰蓝色的眼睛。紧张时习惯性地摩挲左手指节间的硬币。不爱说话。',
+                                experiences: '五岁时在下城区流浪，后来被卷入战争与黑市交易，学会在极端环境下生存。',
+                                markers: [
+                                    createMarker({
+                                        id: markerCoin,
+                                        category: '动作习惯',
+                                        label: '左手摩挲硬币',
+                                        trigger: '紧张、迟疑、被逼问时',
+                                        shadow: '如果正文写了他的不安或兴奋，却没有任何手部小动作，这个锚点就应该回来提醒作者补一笔。',
+                                        delivered: true
+                                    }),
+                                    createMarker({
+                                        id: markerSpeech,
+                                        category: '说话方式',
+                                        label: '句尾忽然收短',
+                                        trigger: '压住情绪或故意显得冷的时候',
+                                        shadow: '反差场景里尤其好用：表面在笑，句尾却像刀一样突然切断。',
+                                        delivered: false
+                                    }),
+                                    createMarker({
+                                        id: markerContrast,
+                                        category: '反差提醒',
+                                        label: '越兴奋越显得冷静',
+                                        trigger: '临近危险、猎物上钩时',
+                                        shadow: '不要只写“他很兴奋”，最好让语气更平、动作更克制，反而更有压迫感。',
+                                        delivered: false
+                                    })
+                                ]
+                            })
+                        ],
+                        inspirations: [
+                            { id: 'insp-1', content: '他手中的硬币其实是中空的，里面藏着密码。', type: '设定', strength: 2 },
+                            { id: 'insp-2', content: '结尾的高潮必须安排在暴雨中，为了掩盖机械损坏的声音。', type: '情节', strength: 3 }
+                        ],
+                        sourceTimeline: [
+                            createSourceEvent(1, {
+                                id: 'source-1',
+                                phase: '序章夜',
+                                title: '暗巷等待接头',
+                                summary: '亚历克斯在巷子里守着中空硬币，确认接头人是否会露面。',
+                                focus: '先建立压抑与戒备，不能太早泄露硬币的重要性。'
+                            }),
+                            createSourceEvent(2, {
+                                id: 'source-2',
+                                phase: '遭遇',
+                                title: '机械义肢猎人现身',
+                                summary: '接头被打断，追捕者先声夺人，双方试探对峙。',
+                                focus: '让危险感抬升，同时保持主角的冷静外壳。'
+                            }),
+                            createSourceEvent(3, {
+                                id: 'source-3',
+                                phase: '脱身',
+                                title: '借下水道机关逃脱',
+                                summary: '亚历克斯利用熟悉的地形和机关甩开追兵。',
+                                focus: '让逃脱显得聪明而不是纯靠运气。'
+                            })
+                        ],
+                        creatorTimeline: [
+                            createCreatorEvent('source-1', 1, {
+                                id: 'creator-1',
+                                type: '伏笔',
+                                position: '前置',
+                                title: '左手在硬币边缘来回摩挲',
+                                summary: '把“紧张时的左手动作”提前埋进去，之后审讯场景还可以回响。',
+                                shadowNote: '如果这里只写了环境压迫和心跳，却没有身体反应，这个节点就少了一层人物辨识度。',
+                                characterId: alexId,
+                                markerRefs: [markerCoin],
+                                written: true
+                            }),
+                            createCreatorEvent('source-2', 1, {
+                                id: 'creator-2',
+                                type: '反差',
+                                position: '并行',
+                                title: '被挑衅时反而笑了一下',
+                                summary: '在危险来临时给他一点轻微兴奋的反差，强化不稳定感。',
+                                shadowNote: '别只写“他笑了”，最好再让一句台词在句尾突然收短，或者让动作变得更静。',
+                                characterId: alexId,
+                                markerRefs: [markerSpeech, markerContrast],
+                                written: false
+                            })
+                        ]
+                    };
+                };
+
+                const normalizeMarker = (marker) => createMarker({
+                    id: marker?.id || generateId('marker'),
+                    category: marker?.category || '动作习惯',
+                    label: marker?.label || '',
+                    trigger: marker?.trigger || '',
+                    shadow: marker?.shadow || '',
+                    delivered: Boolean(marker?.delivered)
+                });
+
+                const normalizeCharacter = (character) => createCharacter({
+                    id: character?.id || generateId('char'),
+                    name: character?.name || '',
+                    role: character?.role || '',
+                    avatar: character?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${avatarSeed()}`,
+                    desire: character?.desire || '',
+                    weakness: character?.weakness || '',
+                    skills: character?.skills || '',
+                    achievements: character?.achievements || '',
+                    traits: character?.traits || '',
+                    experiences: character?.experiences || '',
+                    markers: Array.isArray(character?.markers) ? character.markers.map(normalizeMarker) : []
+                });
+
+                const normalizeArticle = (article) => createArticle({
+                    id: article?.id || generateId('article'),
+                    title: article?.title || '',
+                    content: article?.content || '',
+                    scenes: Array.isArray(article?.scenes)
+                        ? article.scenes.map((scene) => createScene({
+                            id: scene?.id || generateId('scene'),
+                            title: scene?.title || '',
+                            desc: scene?.desc || '',
+                            isWritten: Boolean(scene?.isWritten)
+                        }))
+                        : []
+                });
+
+                const normalizeSourceEvent = (event, index) => createSourceEvent(positiveNumber(event?.order, index + 1), {
+                    id: event?.id || generateId('source'),
+                    phase: event?.phase || '',
+                    title: event?.title || '',
+                    summary: event?.summary || '',
+                    focus: event?.focus || ''
+                });
+
+                const normalizeCreatorEvent = (event, index) => createCreatorEvent(event?.sourceId || '', positiveNumber(event?.sequence, index + 1), {
+                    id: event?.id || generateId('creator'),
+                    type: event?.type || '补写',
+                    position: event?.position || '并行',
+                    title: event?.title || '',
+                    summary: event?.summary || '',
+                    shadowNote: event?.shadowNote || '',
+                    characterId: event?.characterId || '',
+                    markerRefs: Array.isArray(event?.markerRefs) ? event.markerRefs.filter(Boolean) : [],
+                    written: Boolean(event?.written)
+                });
+
+                const normalizeProject = (project, index) => ({
+                    id: project?.id || Date.now() + index,
+                    name: project?.name || `项目 ${index + 1}`,
+                    articles: Array.isArray(project?.articles) ? project.articles.map(normalizeArticle) : [],
+                    characters: Array.isArray(project?.characters) ? project.characters.map(normalizeCharacter) : [],
+                    inspirations: Array.isArray(project?.inspirations)
+                        ? project.inspirations.map((item, inspIndex) => ({
+                            id: item?.id || generateId(`insp-${inspIndex}`),
+                            content: item?.content || '',
+                            type: item?.type || '情节',
+                            strength: positiveNumber(item?.strength, 1)
+                        }))
+                        : [],
+                    sourceTimeline: Array.isArray(project?.sourceTimeline) ? project.sourceTimeline.map(normalizeSourceEvent) : [],
+                    creatorTimeline: Array.isArray(project?.creatorTimeline) ? project.creatorTimeline.map(normalizeCreatorEvent) : []
+                });
+
+                const loadProjects = () => {
+                    try {
+                        const raw = localStorage.getItem(STORAGE_KEY);
+                        if (!raw) {
+                            return [seedDefaultProject()];
+                        }
+                        const parsed = JSON.parse(raw);
+                        if (!Array.isArray(parsed) || parsed.length === 0) {
+                            return [seedDefaultProject()];
+                        }
+                        return parsed.map(normalizeProject);
+                    } catch (error) {
+                        return [seedDefaultProject()];
+                    }
+                };
+
+                const activeTab = ref('project');
+                const currentMainView = ref('editor');
+                const showSceneTracker = ref(true);
+
+                const projects = ref(loadProjects());
+                const currentProjectIndex = ref(0);
+                const currentArticleIndex = ref(0);
+                const currentCharIndex = ref(0);
+
+                const newInspiration = reactive({
+                    content: '',
+                    type: '情节',
+                    strength: '1'
+                });
+
+                const newMarker = reactive({
+                    category: '动作习惯',
+                    label: '',
+                    trigger: '',
+                    shadow: ''
+                });
+
+                const currentProject = computed(() => projects.value[currentProjectIndex.value] || projects.value[0]);
+                const currentArticle = computed(() => currentProject.value?.articles[currentArticleIndex.value]);
+                const currentCharacter = computed(() => currentProject.value?.characters[currentCharIndex.value]);
+
+                const sourceMap = computed(() => {
+                    const map = new Map();
+                    currentProject.value.sourceTimeline.forEach((event) => map.set(event.id, event));
+                    return map;
+                });
+
+                const markerMap = computed(() => {
+                    const map = new Map();
+                    currentProject.value.characters.forEach((character) => {
+                        character.markers.forEach((marker) => map.set(marker.id, marker));
+                    });
+                    return map;
+                });
+
+                const sortedSourceTimeline = computed(() => {
+                    return currentProject.value.sourceTimeline
+                        .slice()
+                        .sort((a, b) => positiveNumber(a.order, 1) - positiveNumber(b.order, 1));
+                });
+
+                const positionWeight = {
+                    '前置': 0,
+                    '并行': 1,
+                    '反衬': 2,
+                    '后续': 3
+                };
+
+                const creatorEventsForSource = (sourceId) => {
+                    return currentProject.value.creatorTimeline
+                        .filter((item) => item.sourceId === sourceId)
+                        .slice()
+                        .sort((a, b) => {
+                            const weightA = positionWeight[a.position] ?? 1;
+                            const weightB = positionWeight[b.position] ?? 1;
+                            if (weightA !== weightB) {
+                                return weightA - weightB;
+                            }
+                            return positiveNumber(a.sequence, 1) - positiveNumber(b.sequence, 1);
+                        });
+                };
+
+                const orphanCreatorEvents = computed(() => {
+                    return currentProject.value.creatorTimeline.filter((item) => !item.sourceId || !sourceMap.value.has(item.sourceId));
+                });
+
+                const markersForCharacter = (characterId) => {
+                    const character = currentProject.value.characters.find((item) => item.id === characterId);
+                    return character?.markers || [];
+                };
+
+                const selectedMarkersForCreator = (item) => {
+                    return item.markerRefs
+                        .map((markerId) => markerMap.value.get(markerId))
+                        .filter(Boolean);
+                };
+
+                const deliveredMarkerCount = (character) => {
+                    if (!character?.markers?.length) {
+                        return 0;
+                    }
+                    return character.markers.filter((marker) => marker.delivered).length;
+                };
+
+                const wordCount = computed(() => currentArticle.value?.content ? currentArticle.value.content.replace(/\s/g, '').length : 0);
+
+                const completedScenesCount = (article) => {
+                    return article?.scenes ? article.scenes.filter((scene) => scene.isWritten).length : 0;
+                };
+
+                const timelineReport = computed(() => {
+                    const sourceEvents = currentProject.value.sourceTimeline;
+                    const creatorEvents = currentProject.value.creatorTimeline;
+                    const warnings = [];
+                    const positives = [];
+                    const allMarkers = currentProject.value.characters.flatMap((character) => character.markers || []);
+                    let missingShadow = 0;
+
+                    creatorEvents.forEach((item, index) => {
+                        const title = item.title || `未命名插入 ${index + 1}`;
+                        if (!item.sourceId) {
+                            warnings.push({
+                                id: `${item.id}-anchor-missing`,
+                                level: 'critical',
+                                title: '右轨细节还没有挂靠到源轨',
+                                detail: `「${title}」目前是悬空的，无法和原始时间线比较位置与逻辑。`
+                            });
+                        } else if (!sourceMap.value.has(item.sourceId)) {
+                            warnings.push({
+                                id: `${item.id}-anchor-broken`,
+                                level: 'critical',
+                                title: '挂靠的源事件已不存在',
+                                detail: `「${title}」指向了一个已经被删除的源节点，需要重新选择左轨锚点。`
+                            });
+                        }
+
+                        if (item.type === '反差' && !item.shadowNote.trim()) {
+                            missingShadow += 1;
+                            warnings.push({
+                                id: `${item.id}-shadow`,
+                                level: 'warning',
+                                title: '反差节点缺少影子提醒',
+                                detail: `「${title}」是反差写法，但还没有写“具体该用什么动作或句式形成反差”。`
+                            });
+                        }
+
+                        if (item.characterId) {
+                            const character = currentProject.value.characters.find((entry) => entry.id === item.characterId);
+                            const availableMarkers = markersForCharacter(item.characterId);
+                            if (availableMarkers.length > 0 && item.markerRefs.length === 0) {
+                                warnings.push({
+                                    id: `${item.id}-marker-empty`,
+                                    level: 'warning',
+                                    title: '已选角色，但未绑定具体锚点',
+                                    detail: `「${title}」已经指定了${character?.name || '角色'}，但还没告诉系统要兑现哪个动作、口癖或习惯。`
+                                });
+                            }
+
+                            const pending = selectedMarkersForCreator(item).filter((marker) => !marker.delivered);
+                            if (item.written && pending.length) {
+                                warnings.push({
+                                    id: `${item.id}-pending`,
+                                    level: 'warning',
+                                    title: '已标记落笔，但人物锚点还未兑现',
+                                    detail: `「${title}」已经勾选为已落笔，但 ${pending.map((marker) => marker.label || '未命名锚点').join('、')} 还没有被勾成“已在正文兑现”。`
+                                });
+                            }
+                        }
+                    });
+
+                    sourceEvents.forEach((event) => {
+                        const linked = creatorEvents.filter((item) => item.sourceId === event.id);
+                        if (linked.length === 0) {
+                            warnings.push({
+                                id: `${event.id}-coverage`,
+                                level: 'info',
+                                title: '这个源事件还没有右轨补层',
+                                detail: `左轨节点「${event.title || '未命名源事件'}」目前只有主事件，没有任何伏笔、补写或回响。`
+                            });
+                        }
+                    });
+
+                    const pendingMarkers = allMarkers.filter((marker) => !marker.delivered).length;
+                    const sourceCoverageBase = sourceEvents.length || 1;
+                    const coveredSourceCount = sourceEvents.filter((event) => creatorEvents.some((item) => item.sourceId === event.id)).length;
+                    const anchoredCount = creatorEvents.filter((item) => item.sourceId && sourceMap.value.has(item.sourceId)).length;
+                    const coverage = Math.round((coveredSourceCount / sourceCoverageBase) * 100);
+                    const anchoredRate = creatorEvents.length ? Math.round((anchoredCount / creatorEvents.length) * 100) : 100;
+                    const criticalCount = warnings.filter((item) => item.level === 'critical').length;
+                    const warningCount = warnings.filter((item) => item.level === 'warning').length;
+
+                    if (criticalCount === 0) {
+                        positives.push({
+                            id: 'positive-anchor',
+                            text: creatorEvents.length ? '所有右轨细节都至少拥有有效锚点，时间线比较关系清晰。' : '目前还没有右轨细节，左轨结构干净。'
+                        });
+                    }
+                    if (pendingMarkers === 0 && allMarkers.length > 0) {
+                        positives.push({
+                            id: 'positive-marker',
+                            text: '所有已建立的人物锚点都已勾选兑现，可以安心推进正文。'
+                        });
+                    }
+                    if (coverage === 100 && sourceEvents.length > 0) {
+                        positives.push({
+                            id: 'positive-coverage',
+                            text: '每个源事件都已经有对应的右轨补层，源轨与创作轨联动完整。'
+                        });
+                    }
+
+                    const score = Math.max(0, 100 - criticalCount * 22 - warningCount * 9 - missingShadow * 6 - Math.max(0, pendingMarkers - 1) * 3);
+                    const status = criticalCount > 0 ? '需要校正' : warningCount > 0 ? '可继续优化' : '结构稳定';
+
+                    return {
+                        score,
+                        status,
+                        coverage,
+                        anchoredRate,
+                        orphanCount: orphanCreatorEvents.value.length,
+                        pendingMarkers,
+                        missingShadow,
+                        warnings,
+                        positives
+                    };
+                });
+
+                const editorCueReminders = computed(() => {
+                    return currentProject.value.creatorTimeline
+                        .map((item) => {
+                            const pendingMarkers = selectedMarkersForCreator(item).filter((marker) => !marker.delivered);
+                            const detailText = pendingMarkers.length
+                                ? `待兑现：${pendingMarkers.map((marker) => marker.label || '未命名锚点').join('、')}`
+                                : item.summary || '这个插入还没有细节说明。';
+                            return {
+                                id: item.id,
+                                title: item.title || '未命名插入',
+                                type: item.type,
+                                detail: detailText,
+                                shadowNote: item.shadowNote
+                            };
+                        })
+                        .filter((item) => item.shadowNote || item.detail.startsWith('待兑现'))
+                        .slice(0, 4);
+                });
+
+                const tabButtonClass = (tab, tone) => {
+                    if (activeTab.value === tab) {
+                        return tone === 'emerald'
+                            ? 'text-emerald-700 bg-white border-b-2 border-emerald-500'
+                            : 'text-brand bg-white border-b-2 border-brand';
+                    }
+                    return tone === 'emerald'
+                        ? 'text-slate-500 hover:text-emerald-600'
+                        : 'text-slate-500 hover:text-slate-700';
+                };
+
+                const creatorPalette = {
+                    '补写': {
+                        card: 'border-emerald-200 bg-emerald-50/90',
+                        badge: 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                    },
+                    '伏笔': {
+                        card: 'border-amber-200 bg-amber-50/90',
+                        badge: 'bg-amber-100 text-amber-700 border border-amber-200'
+                    },
+                    '反差': {
+                        card: 'border-rose-200 bg-rose-50/90',
+                        badge: 'bg-rose-100 text-rose-700 border border-rose-200'
+                    },
+                    '回响': {
+                        card: 'border-sky-200 bg-sky-50/90',
+                        badge: 'bg-sky-100 text-sky-700 border border-sky-200'
+                    }
+                };
+
+                const creatorCardClass = (type) => creatorPalette[type]?.card || 'border-slate-200 bg-slate-50';
+                const creatorBadgeClass = (type) => creatorPalette[type]?.badge || 'bg-slate-100 text-slate-700 border border-slate-200';
+
+                const markerBadgeClass = (category) => {
+                    const palette = {
+                        '关键台词': 'bg-blue-50 text-blue-700 border-blue-200',
+                        '动作习惯': 'bg-amber-50 text-amber-700 border-amber-200',
+                        '情绪反应': 'bg-rose-50 text-rose-700 border-rose-200',
+                        '说话方式': 'bg-violet-50 text-violet-700 border-violet-200',
+                        '反差提醒': 'bg-slate-100 text-slate-700 border-slate-200'
+                    };
+                    return palette[category] || 'bg-slate-50 text-slate-700 border-slate-200';
+                };
+
+                const warningCardClass = (level) => {
+                    const palette = {
+                        critical: 'border-rose-200 bg-rose-50 text-rose-800',
+                        warning: 'border-amber-200 bg-amber-50 text-amber-800',
+                        info: 'border-slate-200 bg-slate-50 text-slate-700'
+                    };
+                    return palette[level] || palette.info;
+                };
+
+                const timelineStatusClass = (status) => {
+                    const palette = {
+                        '结构稳定': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                        '可继续优化': 'bg-amber-50 text-amber-700 border-amber-200',
+                        '需要校正': 'bg-rose-50 text-rose-700 border-rose-200'
+                    };
+                    return palette[status] || 'bg-slate-50 text-slate-700 border-slate-200';
+                };
+
+                const setActiveTab = (tab) => {
+                    activeTab.value = tab;
+                    if (tab === 'outline' || tab === 'project' || tab === 'inspiration') {
+                        currentMainView.value = 'editor';
+                    }
+                    if (tab === 'timeline') {
+                        currentMainView.value = 'timeline';
+                    }
+                    if (tab === 'character') {
+                        currentMainView.value = 'character';
+                    }
+                };
+
+                const createNewProject = () => {
+                    const name = prompt('请输入新项目的名称：', '未命名新项目');
+                    if (name && name.trim()) {
+                        projects.value.push({
+                            id: Date.now(),
+                            name: name.trim(),
+                            articles: [],
+                            characters: [],
+                            inspirations: [],
+                            sourceTimeline: [],
+                            creatorTimeline: []
+                        });
+                        switchProject(projects.value.length - 1);
+                    }
+                };
+
+                const switchProject = (index) => {
+                    currentProjectIndex.value = index;
+                    currentArticleIndex.value = 0;
+                    currentCharIndex.value = 0;
+                    activeTab.value = 'outline';
+                    currentMainView.value = 'editor';
+                };
+
+                const createNewArticle = () => {
+                    currentProject.value.articles.push(createArticle());
+                    currentArticleIndex.value = currentProject.value.articles.length - 1;
+                    currentMainView.value = 'editor';
+                    activeTab.value = 'outline';
+                };
+
+                const loadArticle = (index) => {
+                    currentArticleIndex.value = index;
+                    currentMainView.value = 'editor';
+                    activeTab.value = 'outline';
+                };
+
+                const addScene = () => {
+                    if (currentArticle.value) {
+                        currentArticle.value.scenes.push(createScene());
+                    }
+                };
+
+                const deleteScene = (index) => {
+                    if (confirm('确定要删除这个场次吗？')) {
+                        currentArticle.value.scenes.splice(index, 1);
+                    }
+                };
+
+                const editCharacter = (index) => {
+                    currentCharIndex.value = index;
+                    currentMainView.value = 'character';
+                    activeTab.value = 'character';
+                };
+
+                const createNewCharacter = () => {
+                    currentProject.value.characters.push(createCharacter());
+                    currentCharIndex.value = currentProject.value.characters.length - 1;
+                    currentMainView.value = 'character';
+                    activeTab.value = 'character';
+                };
+
+                const addCharacterMarker = () => {
+                    if (!currentCharacter.value) {
+                        return;
+                    }
+                    if (!newMarker.label.trim()) {
+                        alert('请先填写锚点名称。');
+                        return;
+                    }
+                    currentCharacter.value.markers.unshift(createMarker({
+                        category: newMarker.category,
+                        label: newMarker.label.trim(),
+                        trigger: newMarker.trigger.trim(),
+                        shadow: newMarker.shadow.trim()
+                    }));
+                    newMarker.category = '动作习惯';
+                    newMarker.label = '';
+                    newMarker.trigger = '';
+                    newMarker.shadow = '';
+                };
+
+                const deleteCharacterMarker = (index) => {
+                    if (!currentCharacter.value) {
+                        return;
+                    }
+                    const marker = currentCharacter.value.markers[index];
+                    if (!marker) {
+                        return;
+                    }
+                    if (confirm('确定要删除这个角色锚点吗？已经绑定它的右轨细节会失去对应提醒。')) {
+                        const removedId = marker.id;
+                        currentCharacter.value.markers.splice(index, 1);
+                        currentProject.value.creatorTimeline.forEach((item) => {
+                            item.markerRefs = item.markerRefs.filter((markerId) => markerId !== removedId);
+                        });
+                    }
+                };
+
+                const addSourceEvent = () => {
+                    const nextOrder = currentProject.value.sourceTimeline.length + 1;
+                    currentProject.value.sourceTimeline.push(createSourceEvent(nextOrder));
+                    currentMainView.value = 'timeline';
+                    activeTab.value = 'timeline';
+                };
+
+                const deleteSourceEvent = (sourceId) => {
+                    if (confirm('删除这个源事件后，原本挂靠在它右边的插入细节会变成“未挂靠”状态。确定继续吗？')) {
+                        currentProject.value.sourceTimeline = currentProject.value.sourceTimeline.filter((item) => item.id !== sourceId);
+                    }
+                };
+
+                const addCreatorEvent = (sourceId = '') => {
+                    const siblingCount = currentProject.value.creatorTimeline.filter((item) => item.sourceId === sourceId).length;
+                    currentProject.value.creatorTimeline.push(createCreatorEvent(sourceId, siblingCount + 1));
+                    currentMainView.value = 'timeline';
+                    activeTab.value = 'timeline';
+                };
+
+                const deleteCreatorEvent = (creatorId) => {
+                    if (confirm('确定要删除这个右轨细节吗？')) {
+                        currentProject.value.creatorTimeline = currentProject.value.creatorTimeline.filter((item) => item.id !== creatorId);
+                    }
+                };
+
+                const handleCreatorCharacterChange = (item) => {
+                    const validIds = new Set(markersForCharacter(item.characterId).map((marker) => marker.id));
+                    item.markerRefs = item.markerRefs.filter((markerId) => validIds.has(markerId));
+                };
+
+                const toggleMarkerRef = (item, markerId) => {
+                    if (item.markerRefs.includes(markerId)) {
+                        item.markerRefs = item.markerRefs.filter((id) => id !== markerId);
+                    } else {
+                        item.markerRefs.push(markerId);
+                    }
+                };
+
+                const saveInspiration = () => {
+                    if (newInspiration.content.trim()) {
+                        currentProject.value.inspirations.unshift({
+                            id: generateId('insp'),
+                            content: newInspiration.content.trim(),
+                            type: newInspiration.type,
+                            strength: parseInt(newInspiration.strength, 10)
+                        });
+                        newInspiration.content = '';
+                        newInspiration.type = '情节';
+                        newInspiration.strength = '1';
+                    }
+                };
+
+                watch(projects, (value) => {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+                }, { deep: true });
+
+                return {
+                    activeTab,
+                    currentMainView,
+                    showSceneTracker,
+                    projects,
+                    currentProjectIndex,
+                    currentProject,
+                    currentArticleIndex,
+                    currentArticle,
+                    currentCharIndex,
+                    currentCharacter,
+                    newInspiration,
+                    newMarker,
+                    wordCount,
+                    sortedSourceTimeline,
+                    orphanCreatorEvents,
+                    timelineReport,
+                    editorCueReminders,
+                    tabButtonClass,
+                    creatorCardClass,
+                    creatorBadgeClass,
+                    markerBadgeClass,
+                    warningCardClass,
+                    timelineStatusClass,
+                    setActiveTab,
+                    createNewProject,
+                    switchProject,
+                    createNewArticle,
+                    loadArticle,
+                    completedScenesCount,
+                    addScene,
+                    deleteScene,
+                    editCharacter,
+                    createNewCharacter,
+                    addCharacterMarker,
+                    deleteCharacterMarker,
+                    deliveredMarkerCount,
+                    addSourceEvent,
+                    deleteSourceEvent,
+                    creatorEventsForSource,
+                    addCreatorEvent,
+                    deleteCreatorEvent,
+                    markersForCharacter,
+                    selectedMarkersForCreator,
+                    handleCreatorCharacterChange,
+                    toggleMarkerRef,
+                    saveInspiration
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
